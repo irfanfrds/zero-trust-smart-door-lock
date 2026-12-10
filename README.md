@@ -4,11 +4,18 @@ An enterprise-grade IoT access control system built to demonstrate **Zero Trust 
 
 ## 🛡️ Core Security Features
 
-* **Zero Trust Authentication:** Tapping a registered RFID card does not unlock the door. The system pushes a real-time 2FA prompt to the user's linked Telegram smartphone app. Access is only granted when the physical card and digital token perfectly match the database pairing record.
-* **Mutual TLS (mTLS) Encryption:** The ESP32 hardware and the Node.js backend mathematically verify each other's cryptographic certificates before establishing a connection. Untrusted devices on the local Wi-Fi are blocked at the transport layer.
-* **Active Intrusion Detection (3-Strike Rule):** If the hardware detects 3 consecutive unregistered RFID swipes, it triggers a 60-second mechanical lockdown, sounds a physical siren, and pushes a high-priority "Brute Force Attack" alert to the administrator's Telegram.
-* **Administrative "Lost Mode":** A cinematic, dark-mode web dashboard allows administrators to instantly suspend compromised credentials. If a stolen card is swiped, the server drops the request and logs the unauthorized attempt.
-* **Dashboard Inactivity Manager:** The administrative interface features a strict session manager that forces a logout after 2 minutes of idle time or if the browser tab is minimized, preventing unauthorized physical access to the logs.
+* **Transport Layer Security (mTLS):** Custom X.509 Certificate Authority (`ca.crt`) validates mutual certificates between the ESP32 controller and Node.js HTTPS backend, rejecting unauthorized network devices at the TLS handshake.
+* **Multi-Factor Physical & Mobile Authentication:** Combines 13.56 MHz RFID card verification (`MFRC522`) with real-time out-of-band **Telegram 2FA** approval and linked card-to-token pairing validation.
+* **Three-Tier Least-Privilege RBAC:**
+  * `Super_Admin`: Full web dashboard access, audit log verification, and credential governance (blocked from web self-provisioning to prevent privilege escalation).
+  * `Standard_User`: Permanent physical door access with linked Telegram 2FA and self-service `/lostmode`.
+  * `Guest`: Time-limited access passes governed by automatic `expires_at` database enforcement.
+* **Dual-OTP User Enrollment:** Requires simultaneous 6-digit Telegram OTP confirmations from both the `Super_Admin` (authorization) and the prospective user (proof of possession) within a 3-minute TTL before committing records to MySQL.
+* **OTP-Protected Lost Mode & Self-Service Freeze:**
+  * Cardholders can instantly suspend their own lost/stolen card via the `/lostmode` Telegram command.
+  * Suspending a `Super_Admin` account or reactivating any `SUSPENDED` credential requires an additional **Owner Telegram OTP** challenge.
+* **Tamper-Evident SHA-256 Audit Chain:** Every administrative action is logged in `Admin_Audit_Logs` with cryptographic `prev_hash` and `record_hash` links, verifiable with one click on the dashboard.
+* **Hardware Brute-Force Lockdown:** Three consecutive invalid or unregistered RFID swipes trigger a 60-second physical lockout, active buzzer alarm, and instant Telegram alert with a remote alarm kill-switch.
 
 ## 🛠️ Technology Stack
 
@@ -17,6 +24,20 @@ An enterprise-grade IoT access control system built to demonstrate **Zero Trust 
 * **Database:** MySQL (Relational schema for Users, RFID Cards, Digital Tokens, and Access Logs).
 * **Frontend:** Custom HTML/CSS/JS (HTTP Basic Authentication, live DOM updates via async fetch).
 * **External API:** Telegram Bot API (for digital token prompts and emergency security alerts).
+* **Embedded Firmware:** C++ (Arduino IDE), ESP32, `WiFiClientSecure` (mTLS), `WiFiMulti`, MFRC522 SPI, I2C LCD, Servo Actuatr 
+* **Backend & Security:** Node.js, Express, OpenSSL (X.509 PKI), `crypto` (SHA-256 & CSPRNG OTP), `node-telegram-bot-api` 
+* **Database:** MySQL (`Users`, `RFID_Cards`, `Digital_Tokens`, `User_Pairing`, `Access_Logs`, `Admin_Audit_Logs`) 
+* **Admin Control Plane:** HTML5, CSS3, Vanilla JavaScript, HTTP Basic Auth, Auto-Lock Session Timeout 
+
+## Setup & Configuration
+
+1. **Database Setup:** Import `database/schema.sql` into MySQL to create the 6 relational tables.
+2. **Generate mTLS Certificates:** Use OpenSSL to generate your local CA, server certificate/key, and ESP32 client certificate/key inside `certs/`.
+3. **Configure Environment Variables:** Copy `.env.example` to `.env` and populate your `TELEGRAM_BOT_TOKEN`, `ADMIN_CHAT_ID`, and MySQL credentials.
+4. **Install & Run Backend:**
+   ```bash
+   npm install
+   node server.js
 
 ## 🔒 Security Notice for this Repository
 *As a cybersecurity best practice, all cryptographic private keys (`.key`), CA certificates (`.crt`), environmental variables (`.env`), and live API tokens have been strictly excluded from this public repository. The uploaded source code contains sanitized placeholder variables for portfolio demonstration purposes.*
